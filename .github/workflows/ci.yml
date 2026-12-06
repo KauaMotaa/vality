@@ -69,6 +69,16 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
+          # Versão fixa, não "stable", de propósito: o CI tem que testar o
+          # mesmo toolchain que gera o APK instalado na loja. Com "stable"
+          # o runner pegou a 3.50.2, onde `package:flutter/material.dart`
+          # passou a ser depreciado em favor de `package:material_ui` — 16
+          # infos que o `--fatal-infos` vira erro, sem uma linha de código
+          # ter mudado aqui.
+          #
+          # Subir de versão é tarefa própria: exige migrar os imports do
+          # app inteiro, e aí o CI e a máquina de build sobem juntos.
+          flutter-version: 3.44.0
           channel: stable
           cache: true
 
