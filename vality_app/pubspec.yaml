@@ -1,7 +1,10 @@
 name: vality_app
 description: Controle de estoque com alerta de validade.
 publish_to: 'none'
-version: 1.0.0+1
+# O número depois do "+" é o versionCode que o Android compara. Ele
+# PRECISA subir a cada APK novo: se for igual ou menor que o instalado,
+# o aparelho recusa a instalação sem dizer o motivo de verdade.
+version: 2.0.0+2
 
 environment:
   sdk: ^3.5.0

@@ -3,3 +3,18 @@ uvicorn>=0.29
 sqlalchemy>=2.0
 pydantic>=2.6
 apscheduler>=3.10
+
+# Migrations. O banco da loja tem dado real desde outubro: `create_all`
+# só sabe criar tabela que não existe, nunca adicionar coluna nova.
+alembic>=1.13
+
+# Parse do XML da NF-e. `xml.etree` puro aceita entidades que explodem
+# em memória — um arquivo de 2 KB derruba o servidor.
+defusedxml>=0.7
+
+# Upload de arquivo no FastAPI (o XML da nota).
+python-multipart>=0.0.9
+
+# Base de fusos horários. O Windows não tem uma, e sem isso o
+# ZoneInfo("America/Sao_Paulo") falha no PC da loja.
+tzdata>=2024.1
