@@ -1,15 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
-import '../models/lote.dart';
 import '../models/produto.dart';
 import '../services/api_service.dart';
+import '../utils/formato.dart';
+import '../widgets/estado_vazio.dart';
 import 'detalhe_produto_screen.dart';
 import 'nova_entrada_screen.dart';
 import 'scanner_screen.dart';
 
-/// Aba Produtos: o catálogo completo (não só o que está vencendo), com
-/// busca, leitura de código de barras e o botão de registrar entrada.
-/// Juntar "ver" e "cadastrar" num lugar só deixa a navegação mais simples.
+/// Catálogo: busca, cadastro e entrada de mercadoria.
 class ProdutosScreen extends StatefulWidget {
   const ProdutosScreen({super.key});
 
@@ -19,13 +20,12 @@ class ProdutosScreen extends StatefulWidget {
 
 class ProdutosScreenState extends State<ProdutosScreen> {
   final ApiService _api = ApiService();
-  final TextEditingController _buscaCtrl = TextEditingController();
+  final _buscaCtrl = TextEditingController();
 
   bool _carregando = true;
-  String? _erro;
+  Object? _erro;
   List<Produto> _produtos = [];
-  Map<int, List<Lote>> _lotesPorProduto = {};
-  String _busca = '';
+  Timer? _debounce;
 
   @override
   void initState() {
@@ -35,11 +35,11 @@ class ProdutosScreenState extends State<ProdutosScreen> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _buscaCtrl.dispose();
     super.dispose();
   }
 
-  /// Chamado de fora (pela HomeScreen) quando a aba volta a ficar visível.
   void recarregar() => _carregar();
 
   Future<void> _carregar() async {
@@ -48,68 +48,52 @@ class ProdutosScreenState extends State<ProdutosScreen> {
       _erro = null;
     });
     try {
-      final produtos = await _api.listarProdutos();
-      final lotes = await _api.listarLotes();
-
-      final mapa = <int, List<Lote>>{};
-      for (final lote in lotes) {
-        mapa.putIfAbsent(lote.produtoId, () => []).add(lote);
-      }
-      for (final lista in mapa.values) {
-        lista.sort((a, b) => a.dataValidade.compareTo(b.dataValidade));
-      }
-
+      // A busca vai pro servidor (`?busca=`), não é filtro em memória: o
+      // catálogo cresce e baixar tudo a cada tecla não se sustenta.
+      final produtos = await _api.listarProdutos(
+        busca: _buscaCtrl.text.trim().isEmpty ? null : _buscaCtrl.text.trim(),
+      );
+      if (!mounted) return;
       setState(() {
         _produtos = produtos;
-        _lotesPorProduto = mapa;
         _carregando = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
-        _erro = e.toString();
+        _erro = e;
         _carregando = false;
       });
     }
   }
 
-  Future<void> _novaEntrada() async {
-    final salvou = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(builder: (_) => const NovaEntradaScreen()),
-    );
-    if (salvou == true) _carregar();
+  /// Espera a pessoa parar de digitar antes de consultar.
+  void _buscarComAtraso(String _) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 400), _carregar);
   }
 
-  /// Bipa e abre direto o produto. Se não existir, oferece cadastrar.
-  Future<void> _biparProduto() async {
-    final codigo = await Navigator.push<String>(
-      context,
-      MaterialPageRoute(builder: (_) => const ScannerScreen()),
+  void _avisar(String texto, {bool erro = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(texto),
+        backgroundColor: erro ? Colors.red.shade700 : null,
+      ),
     );
-    if (codigo == null || !mounted) return;
-
-    Produto? achado;
-    for (final p in _produtos) {
-      if (p.codigoBarras == codigo) {
-        achado = p;
-        break;
-      }
-    }
-
-    if (achado == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Produto não cadastrado (código $codigo).'),
-          action: SnackBarAction(label: 'Cadastrar', onPressed: _novaEntrada),
-        ),
-      );
-      return;
-    }
-
-    await _abrirDetalhe(achado);
   }
 
-  Future<void> _abrirDetalhe(Produto produto) async {
+  Future<void> _novaEntrada({String? codigoBarras}) async {
+    final criou = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => NovaEntradaScreen(codigoBarrasInicial: codigoBarras),
+      ),
+    );
+    if (criou == true) _carregar();
+  }
+
+  Future<void> _abrir(Produto produto) async {
     final mudou = await Navigator.push<bool>(
       context,
       MaterialPageRoute(builder: (_) => DetalheProdutoScreen(produto: produto)),
@@ -117,34 +101,185 @@ class ProdutosScreenState extends State<ProdutosScreen> {
     if (mudou == true) _carregar();
   }
 
-  List<Produto> get _filtrados {
-    if (_busca.trim().isEmpty) return _produtos;
-    final termo = _busca.toLowerCase().trim();
-    return _produtos.where((p) {
-      return p.nome.toLowerCase().contains(termo) ||
-          (p.categoria ?? '').toLowerCase().contains(termo) ||
-          (p.codigoBarras ?? '').toLowerCase().contains(termo);
-    }).toList();
+  Future<void> _bipar() async {
+    final codigo = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const ScannerScreen()),
+    );
+    if (codigo == null || !mounted) return;
+    _buscaCtrl.text = codigo;
+    await _carregar();
+
+    if (!mounted) return;
+    final exato = _produtos.where((p) => p.codigoBarras == codigo).toList();
+    if (exato.length == 1) {
+      _abrir(exato.first);
+    } else if (exato.isEmpty) {
+      // Em vez de só avisar que não existe, já abre o cadastro com o
+      // código preenchido: era aqui que a pessoa tinha que digitar os
+      // 13 dígitos na mão depois de bipar.
+      _avisar('Código novo — abrindo o cadastro.');
+      _novaEntrada(codigoBarras: codigo);
+    }
   }
 
-  int _totalEmEstoque(int produtoId) {
-    final lotes = _lotesPorProduto[produtoId] ?? [];
-    return lotes.fold(0, (s, l) => s + l.quantidadeAtual);
+  /// Corrige nome, categoria, unidade e estoque mínimo.
+  Future<void> _editar(Produto produto) async {
+    final nomeCtrl = TextEditingController(text: produto.nome);
+    final categoriaCtrl = TextEditingController(text: produto.categoria ?? '');
+    final minimoCtrl =
+        TextEditingController(text: quantidade(produto.estoqueMinimo));
+    var unidade = produto.unidadeMedida;
+    final formKey = GlobalKey<FormState>();
+
+    final salvar = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Editar produto'),
+        content: StatefulBuilder(
+          builder: (ctx, setStateDialogo) => Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: nomeCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Nome *',
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: (v) => (v == null || v.trim().isEmpty)
+                        ? 'Informe o nome'
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: categoriaCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Categoria',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: unidade,
+                    decoration: const InputDecoration(
+                      labelText: 'Unidade',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 'un', child: Text('Unidade')),
+                      DropdownMenuItem(value: 'kg', child: Text('Quilo')),
+                      DropdownMenuItem(value: 'l', child: Text('Litro')),
+                      DropdownMenuItem(value: 'cx', child: Text('Caixa')),
+                    ],
+                    onChanged: (v) =>
+                        setStateDialogo(() => unidade = v ?? 'un'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: minimoCtrl,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'Estoque mínimo',
+                      border: OutlineInputBorder(),
+                      helperText: '0 = não controlar ruptura deste item',
+                      helperMaxLines: 2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (!formKey.currentState!.validate()) return;
+              Navigator.pop(ctx, true);
+            },
+            child: const Text('Salvar'),
+          ),
+        ],
+      ),
+    );
+
+    if (salvar != true) return;
+
+    try {
+      await _api.atualizarProduto(
+        produto.id,
+        nome: nomeCtrl.text.trim(),
+        categoria: categoriaCtrl.text.trim(),
+        unidadeMedida: unidade,
+        estoqueMinimo:
+            double.tryParse(minimoCtrl.text.trim().replaceAll(',', '.')) ?? 0,
+      );
+      _avisar('Produto atualizado.');
+      _carregar();
+    } catch (e) {
+      _avisar('$e', erro: true);
+    }
   }
 
-  /// Validade mais próxima entre os lotes com estoque.
-  Lote? _loteMaisUrgente(int produtoId) {
-    final lotes = (_lotesPorProduto[produtoId] ?? [])
-        .where((l) => l.quantidadeAtual > 0)
-        .toList();
-    if (lotes.isEmpty) return null;
-    lotes.sort((a, b) => a.dataValidade.compareTo(b.dataValidade));
-    return lotes.first;
+  Future<void> _excluir(Produto produto) async {
+    final emEstoque = await _tentarExcluir(produto, forcar: false);
+    if (emEstoque == null || !mounted) return;
+
+    final insistir = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Produto com estoque'),
+        content: Text(
+          '"${produto.nome}" ainda tem ${quantidade(emEstoque)} '
+          '${produto.unidadeMedida} em estoque.\n\n'
+          'Excluir de qualquer jeito? O produto sai das listas, mas o '
+          'histórico de movimentações continua no sistema — o painel não '
+          'perde nada.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Excluir'),
+          ),
+        ],
+      ),
+    );
+    if (insistir != true) return;
+
+    await _tentarExcluir(produto, forcar: true);
   }
 
-  String _dataBr(DateTime d) =>
-      '${d.day.toString().padLeft(2, '0')}/'
-      '${d.month.toString().padLeft(2, '0')}/${d.year}';
+  /// Devolve a quantidade em estoque quando o backend recusa (409), ou
+  /// `null` quando excluiu.
+  Future<double?> _tentarExcluir(Produto produto,
+      {required bool forcar}) async {
+    try {
+      final emEstoque = await _api.excluirProduto(produto.id, forcar: forcar);
+      if (emEstoque == null) {
+        _avisar('Produto excluído. O histórico dele continua no sistema.');
+        _carregar();
+        return null;
+      }
+      return emEstoque;
+    } catch (e) {
+      _avisar('$e', erro: true);
+      return null;
+    }
+  }
+
+  // ------------------------------------------------------------ build ----
 
   @override
   Widget build(BuildContext context) {
@@ -153,162 +288,121 @@ class ProdutosScreenState extends State<ProdutosScreen> {
         title: const Text('Produtos'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _carregar,
-            tooltip: 'Atualizar',
+            icon: const Icon(Icons.qr_code_scanner),
+            tooltip: 'Bipar código',
+            onPressed: _bipar,
           ),
         ],
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(64),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
             child: TextField(
               controller: _buscaCtrl,
-              onChanged: (v) => setState(() => _busca = v),
+              onChanged: _buscarComAtraso,
+              textInputAction: TextInputAction.search,
               decoration: InputDecoration(
-                hintText: 'Buscar por nome, categoria ou código',
+                hintText: 'Buscar por nome ou código de barras',
                 prefixIcon: const Icon(Icons.search),
-                border: const OutlineInputBorder(),
                 isDense: true,
-                suffixIcon: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_busca.isNotEmpty)
-                      IconButton(
+                filled: true,
+                fillColor: Theme.of(context).colorScheme.surface,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                suffixIcon: _buscaCtrl.text.isEmpty
+                    ? null
+                    : IconButton(
                         icon: const Icon(Icons.clear),
                         onPressed: () {
                           _buscaCtrl.clear();
-                          setState(() => _busca = '');
+                          _carregar();
                         },
-                        tooltip: 'Limpar',
                       ),
-                    IconButton(
-                      icon: const Icon(Icons.qr_code_scanner),
-                      onPressed: _biparProduto,
-                      tooltip: 'Bipar código de barras',
-                    ),
-                  ],
-                ),
               ),
             ),
           ),
-          Expanded(child: _construirCorpo()),
-        ],
+        ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _novaEntrada,
         icon: const Icon(Icons.add),
         label: const Text('Nova entrada'),
       ),
+      body: _corpo(),
     );
   }
 
-  Widget _construirCorpo() {
+  Widget _corpo() {
     if (_carregando) {
       return const Center(child: CircularProgressIndicator());
     }
-
     if (_erro != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.wifi_off, size: 48, color: Colors.grey),
-              const SizedBox(height: 12),
-              const Text('Não consegui falar com o servidor.'),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: _carregar,
-                child: const Text('Tentar de novo'),
-              ),
-            ],
-          ),
-        ),
-      );
+      return CartaoDeErro(erro: _erro!, aoTentarDeNovo: _carregar);
     }
-
     if (_produtos.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text(
-            'Nenhum produto cadastrado ainda.\n'
-            'Toque em "Nova entrada" para começar.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.grey),
-          ),
-        ),
-      );
-    }
-
-    final lista = _filtrados;
-    if (lista.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            'Nenhum produto encontrado para "$_busca".',
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.grey),
-          ),
-        ),
+      final buscando = _buscaCtrl.text.trim().isNotEmpty;
+      return EstadoVazio(
+        icone: buscando ? Icons.search_off : Icons.inventory_2_outlined,
+        titulo: buscando ? 'Nada encontrado' : 'Catálogo vazio',
+        descricao: buscando
+            ? 'Nenhum produto com "${_buscaCtrl.text.trim()}".'
+            : 'Toque em "Nova entrada" pra cadastrar o primeiro produto '
+                'e registrar a mercadoria que chegou.',
       );
     }
 
     return RefreshIndicator(
       onRefresh: _carregar,
-      child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 88),
-        itemCount: lista.length,
-        itemBuilder: (context, index) {
-          final produto = lista[index];
-          final total = _totalEmEstoque(produto.id);
-          final urgente = _loteMaisUrgente(produto.id);
-
-          Color? corValidade;
-          String subtitulo;
-          if (urgente == null) {
-            subtitulo = 'Sem estoque';
-          } else {
-            subtitulo = 'Vence ${_dataBr(urgente.dataValidade)}';
-            if (urgente.vencido) {
-              corValidade = Colors.red.shade700;
-            } else if (urgente.diasParaVencer <= 14) {
-              corValidade = Colors.orange.shade800;
-            }
-          }
-
-          return Card(
-            margin: const EdgeInsets.only(bottom: 8),
-            child: ListTile(
-              onTap: () => _abrirDetalhe(produto),
-              title: Text(
-                produto.nome,
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              subtitle: Text(
-                subtitulo,
-                style: TextStyle(fontSize: 13, color: corValidade),
-              ),
-              trailing: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    '$total',
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
+      child: ListView.separated(
+        padding: const EdgeInsets.only(bottom: 88),
+        itemCount: _produtos.length,
+        separatorBuilder: (_, __) => const Divider(height: 1),
+        itemBuilder: (_, i) {
+          final p = _produtos[i];
+          return ListTile(
+            title: Text(p.nome),
+            subtitle: Text(
+              [
+                if (p.categoria != null && p.categoria!.isNotEmpty)
+                  p.categoria!,
+                if (p.codigoBarras != null) p.codigoBarras!,
+                if (p.estoqueMinimo > 0)
+                  'mín. ${quantidadeComUnidade(p.estoqueMinimo, p.unidadeMedida)}',
+              ].join(' · '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            onTap: () => _abrir(p),
+            trailing: PopupMenuButton<String>(
+              onSelected: (acao) {
+                switch (acao) {
+                  case 'editar':
+                    _editar(p);
+                  case 'excluir':
+                    _excluir(p);
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: 'editar',
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.edit_outlined),
+                    title: Text('Editar'),
                   ),
-                  Text(
-                    produto.unidadeMedida,
-                    style: const TextStyle(fontSize: 11, color: Colors.grey),
+                ),
+                PopupMenuItem(
+                  value: 'excluir',
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.delete_outline),
+                    title: Text('Excluir'),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           );
         },

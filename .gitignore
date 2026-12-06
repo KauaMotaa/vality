@@ -6,9 +6,23 @@
 *.sqlite3
 
 # ---------- Segredos ----------
+# O .vality_token é a senha do sistema: o servidor gera um na primeira
+# execução e o app usa esse mesmo valor. Se fosse pro repositório, todo
+# mundo com acesso ao código entraria no estoque da loja.
+.vality_token
 .env
 *.env
 config_local.py
+
+# ---------- APKs gerados ----------
+# Cópias com nome legível pra mandar pro celular; o original fica em
+# vality_app/build/, que já está ignorado.
+apk/
+
+# ---------- Backups automáticos ----------
+# Cópias datadas do banco — mesmo dado real do *.db acima.
+backups/
+estoque-*.db
 
 # ---------- Python ----------
 __pycache__/

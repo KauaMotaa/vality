@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../models/lote.dart';
+import '../utils/formato.dart';
 import 'api_service.dart';
 
 /// Alerta de validade.
@@ -20,8 +22,8 @@ import 'api_service.dart';
 /// funciona mesmo com o app fechado há dias.
 ///
 /// O preço: se alguém vender o produto depois do agendamento, o aviso
-/// daquele lote ainda dispara. Como [reagendar] roda sempre que a lista é
-/// carregada, na prática isso se corrige sozinho no uso diário.
+/// daquele lote ainda dispara. A correção disso é [reagendar], que roda
+/// depois de toda mudança de estoque — ver [ReagendarAoMudar].
 class NotificacaoService {
   static final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -47,6 +49,11 @@ class NotificacaoService {
 
   static bool _ativo = true;
   static bool get ativo => _ativo;
+
+  /// Evita dois reagendamentos simultâneos. Sem isso, cadastrar uma
+  /// entrada e trocar de aba ao mesmo tempo dispara dois `cancelAll()`
+  /// concorrentes e o segundo pode apagar o que o primeiro agendou.
+  static bool _reagendando = false;
 
   static Future<void> inicializar() async {
     tzdata.initializeTimeZones();
@@ -87,15 +94,17 @@ class NotificacaoService {
   /// Recalcula e reagenda todos os avisos futuros.
   ///
   /// Chame sempre que a lista de lotes puder ter mudado: ao abrir o app,
-  /// depois de cadastrar entrada, depois de dar baixa.
+  /// depois de cadastrar entrada, depois de dar baixa. Use
+  /// [ReagendarAoMudar.dispare] pra não precisar esperar.
   static Future<void> reagendar() async {
-    if (!_ativo) return;
+    if (!_ativo || _reagendando) return;
+    _reagendando = true;
 
     try {
-      final api = ApiService();
-      final lotes = await api.lotesVencendo(dias: _janelaConsulta);
-      final produtos = await api.listarProdutos();
-      final nomePorId = {for (final p in produtos) p.id: p.nome};
+      // Uma chamada só: `/alertas/vencendo` já devolve o nome do produto.
+      // Antes eram duas (`lotesVencendo` + `listarProdutos`) e o app
+      // casava os dois no celular.
+      final lotes = await ApiService().lotesVencendo(dias: _janelaConsulta);
 
       // só limpamos depois que os dados chegaram — se o servidor estiver
       // fora do ar, o que já estava agendado continua valendo
@@ -108,7 +117,7 @@ class NotificacaoService {
       final porData = <DateTime, List<Lote>>{};
 
       for (final lote in lotes) {
-        final validade = _soData(lote.dataValidade);
+        final validade = soData(lote.dataValidade);
         for (final m in marcos) {
           final dia = validade.subtract(Duration(days: m));
           final quando = tz.TZDateTime(
@@ -125,19 +134,20 @@ class NotificacaoService {
       }
 
       for (final entrada in porData.entries) {
-        await _agendarDia(entrada.key, entrada.value, nomePorId);
+        await _agendarDia(entrada.key, entrada.value);
       }
     } catch (_) {
       // sem rede ou servidor fora do ar: não mexe no que já está agendado
+    } finally {
+      _reagendando = false;
     }
   }
 
   /// Dispara um aviso agora, com tudo que está vencendo.
   /// Usado pelo botão "Testar" — ignora os marcos de propósito.
-  static Future<void> verificarEAvisar({bool forcar = false}) async {
+  static Future<void> verificarEAvisar() async {
     try {
-      final api = ApiService();
-      final lotes = await api.lotesVencendo(dias: janelaDias);
+      final lotes = await ApiService().lotesVencendo(dias: janelaDias);
 
       if (lotes.isEmpty) {
         await _mostrarAgora(
@@ -147,17 +157,11 @@ class NotificacaoService {
         return;
       }
 
-      final produtos = await api.listarProdutos();
-      final nomePorId = {for (final p in produtos) p.id: p.nome};
-
       lotes.sort((a, b) => a.dataValidade.compareTo(b.dataValidade));
-
-      final titulo = lotes.length == 1
-          ? '1 produto precisa de atenção'
-          : '${lotes.length} produtos precisam de atenção';
-      final corpo = _montarCorpo(_hoje(), lotes, nomePorId);
-
-      await _mostrarAgora(titulo, corpo);
+      await _mostrarAgora(
+        tituloAviso(lotes.length),
+        montarCorpoAviso(hoje(), lotes),
+      );
     } catch (_) {
       // servidor fora do ar: silencia
     }
@@ -167,17 +171,11 @@ class NotificacaoService {
     await _plugin.show(_idTeste, titulo, corpo, _detalhes(titulo, corpo));
   }
 
-  static Future<void> _agendarDia(
-    DateTime dia,
-    List<Lote> lotes,
-    Map<int, String> nomePorId,
-  ) async {
+  static Future<void> _agendarDia(DateTime dia, List<Lote> lotes) async {
     lotes.sort((a, b) => a.dataValidade.compareTo(b.dataValidade));
 
-    final titulo = lotes.length == 1
-        ? '1 produto precisa de atenção'
-        : '${lotes.length} produtos precisam de atenção';
-    final corpo = _montarCorpo(dia, lotes, nomePorId);
+    final titulo = tituloAviso(lotes.length);
+    final corpo = montarCorpoAviso(dia, lotes);
 
     final quando = tz.TZDateTime(
       tz.local,
@@ -189,7 +187,7 @@ class NotificacaoService {
     );
 
     await _plugin.zonedSchedule(
-      _idDoDia(dia),
+      idDoDia(dia),
       titulo,
       corpo,
       quando,
@@ -214,35 +212,28 @@ class NotificacaoService {
     );
   }
 
+  static String tituloAviso(int quantos) => quantos == 1
+      ? '1 produto precisa de atenção'
+      : '$quantos produtos precisam de atenção';
+
   /// Monta o texto do aviso **na perspectiva da data em que ele vai tocar**,
   /// não de hoje. Por isso recebe [dia]: um aviso agendado pra daqui a uma
   /// semana precisa dizer "vence amanhã", não "vence em 8 dias".
-  static String _montarCorpo(
-    DateTime dia,
-    List<Lote> lotes,
-    Map<int, String> nomePorId,
-  ) {
+  ///
+  /// Público por um motivo prático: é a lógica mais sutil do app e a que
+  /// mais merece teste. Privado, nenhum teste alcançaria.
+  @visibleForTesting
+  static String montarCorpoAviso(DateTime dia, List<Lote> lotes) {
     final linhas = <String>[];
     final mostrar = lotes.length > 6 ? 6 : lotes.length;
 
     for (var i = 0; i < mostrar; i++) {
       final lote = lotes[i];
-      final nome = nomePorId[lote.produtoId] ?? 'Produto #${lote.produtoId}';
-      final qtd = lote.quantidadeAtual;
-      final d = _soData(lote.dataValidade).difference(dia).inDays;
-
-      final String quando;
-      if (d < 0) {
-        quando = 'VENCIDO há ${-d} dia(s)';
-      } else if (d == 0) {
-        quando = 'vence HOJE';
-      } else if (d == 1) {
-        quando = 'vence AMANHÃ';
-      } else {
-        quando = 'vence em $d dias';
-      }
-
-      linhas.add('• $nome ($qtd un) — $quando');
+      final d = soData(lote.dataValidade).difference(dia).inDays;
+      linhas.add(
+        '• ${lote.nomeOuPlaceholder} (${lote.quantidadeFormatada}) — '
+        '${situacaoValidade(d).toLowerCase()}',
+      );
     }
 
     if (lotes.length > mostrar) {
@@ -254,17 +245,37 @@ class NotificacaoService {
 
   /// Id estável e único por data, pra reagendar sempre sobrescrever o
   /// aviso daquele dia em vez de duplicar.
-  static int _idDoDia(DateTime dia) =>
-      _idBase + dia.difference(DateTime(2020, 1, 1)).inDays;
+  @visibleForTesting
+  static int idDoDia(DateTime dia) =>
+      _idBase + soData(dia).difference(DateTime(2020, 1, 1)).inDays;
 
-  static DateTime _soData(DateTime d) => DateTime(d.year, d.month, d.day);
+  @visibleForTesting
+  static DateTime soData(DateTime d) => DateTime(d.year, d.month, d.day);
 
-  static DateTime _hoje() => _soData(DateTime.now());
+  @visibleForTesting
+  static DateTime hoje() => soData(DateTime.now());
 
   /// Quantos avisos estão na fila — útil pra conferir na tela de
   /// configurações que o agendamento realmente aconteceu.
   static Future<int> avisosAgendados() async {
     final pendentes = await _plugin.pendingNotificationRequests();
     return pendentes.length;
+  }
+}
+
+/// Dispara o reagendamento sem travar a tela.
+///
+/// Isto fecha um furo real: o README afirmava que "o reagendamento roda
+/// sempre que a lista é carregada", mas no código `reagendar()` só era
+/// chamado no `main()` e no botão do sininho. Depois de dar baixa num
+/// produto, o aviso dele continuava agendado até alguém fechar e abrir o
+/// app de novo.
+class ReagendarAoMudar {
+  const ReagendarAoMudar._();
+
+  /// Fire-and-forget: a tela não espera, porque o reagendamento faz
+  /// chamada de rede e não é o que a pessoa está esperando ver.
+  static void dispare() {
+    NotificacaoService.reagendar();
   }
 }

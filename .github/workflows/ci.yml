@@ -1,0 +1,97 @@
+name: CI
+
+# Roda nos dois lados do sistema: o servidor Python e o app Flutter.
+#
+# O que isso pega que uma rodada manual não pega: o backend em máquina
+# limpa, sem o `.vality_token` já criado e sem o `estoque.db` da loja —
+# é ali que erram as migrations e os caminhos relativos.
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  backend:
+    name: Backend (pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: back_end
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            back_end/requirements.txt
+            back_end/requirements-dev.txt
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Rodar os testes
+        run: python -m pytest tests -q
+
+      - name: Subir o servidor numa máquina limpa
+        # Banco vazio, sem token, sem nada: as migrations têm que criar
+        # o schema do zero e a API tem que responder. Foi exatamente
+        # aqui que o caminho relativo do SQLite quebrava, dependendo da
+        # pasta em que o servidor era iniciado.
+        run: |
+          python -m uvicorn main:app --port 8099 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8099/ > /dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8099/ | tee /dev/stderr | grep -q '"status":"ok"'
+          # Rota de dados sem token tem que ser recusada.
+          codigo=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8099/produtos)
+          test "$codigo" = "401"
+          # A página de importação tem que abrir sem token.
+          curl -fsS http://127.0.0.1:8099/importar | grep -q "Importar nota fiscal"
+
+  app:
+    name: App (analyze + test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: vality_app
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          # Versão fixa, não "stable", de propósito: o CI tem que testar o
+          # mesmo toolchain que gera o APK instalado na loja. Com "stable"
+          # o runner pegou a 3.50.2, onde `package:flutter/material.dart`
+          # passou a ser depreciado em favor de `package:material_ui` — 16
+          # infos que o `--fatal-infos` vira erro, sem uma linha de código
+          # ter mudado aqui.
+          #
+          # Subir de versão é tarefa própria: exige migrar os imports do
+          # app inteiro, e aí o CI e a máquina de build sobem juntos.
+          flutter-version: 3.44.0
+          channel: stable
+          cache: true
+
+      - name: Baixar pacotes
+        run: flutter pub get
+
+      - name: Conferir formatação
+        run: dart format --output=none --set-exit-if-changed lib test
+
+      - name: Análise estática
+        # `--fatal-infos` porque aviso de lint acumulado deixa de ser
+        # lido; manter em zero é o que faz a análise continuar útil.
+        run: flutter analyze --fatal-infos
+
+      - name: Rodar os testes
+        run: flutter test

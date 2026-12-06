@@ -26,7 +26,9 @@ class _ScannerScreenState extends State<ScannerScreen>
       BarcodeFormat.upcA,
       BarcodeFormat.upcE,
       BarcodeFormat.code128,
-      BarcodeFormat.itf,
+      // itf14 no lugar de `itf`, que saiu de linha no mobile_scanner.
+      // Caixa fechada de fornecedor costuma vir nesse formato.
+      BarcodeFormat.itf14,
     ],
   );
 
@@ -69,6 +71,7 @@ class _ScannerScreenState extends State<ScannerScreen>
     if (codigo == null || codigo.isEmpty) return;
 
     _jaDetectou = true;
+    if (!mounted) return;
     Navigator.pop(context, codigo);
   }
 
