@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
+import '../theme/cores_estado.dart';
 
 /// Tela de erro que diz **o que fazer**, não só que deu erro.
 ///
@@ -47,7 +48,7 @@ class CartaoDeErro extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(_icone, size: 56, color: Colors.grey.shade500),
+            Icon(_icone, size: 56, color: context.cores.onSurfaceVariant),
             const SizedBox(height: 16),
             Text(
               _titulo,
@@ -58,7 +59,8 @@ class CartaoDeErro extends StatelessWidget {
             Text(
               '$erro',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey.shade700),
+              style: context.textos.bodyMedium
+                  ?.copyWith(color: context.cores.onSurfaceVariant),
             ),
             const SizedBox(height: 24),
             Wrap(
@@ -109,7 +111,11 @@ class EstadoVazio extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icone, size: 64, color: Colors.grey.shade400),
+            Icon(
+              icone,
+              size: 64,
+              color: context.cores.onSurfaceVariant.withValues(alpha: 0.6),
+            ),
             const SizedBox(height: 16),
             Text(
               titulo,
@@ -121,7 +127,8 @@ class EstadoVazio extends StatelessWidget {
               Text(
                 descricao!,
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.grey.shade600),
+                style: context.textos.bodyMedium
+                    ?.copyWith(color: context.cores.onSurfaceVariant),
               ),
             ],
             if (acao != null) ...[const SizedBox(height: 24), acao!],

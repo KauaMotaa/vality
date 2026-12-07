@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/lote.dart';
+import '../theme/cores_estado.dart';
 import '../utils/formato.dart';
 
 /// Resultado da conversa de baixa.
@@ -82,7 +83,9 @@ class _DialogoBaixaState extends State<_DialogoBaixa> {
     return AlertDialog(
       icon: Icon(
         _ehPerda ? Icons.delete_outline : Icons.point_of_sale,
-        color: _ehPerda ? Colors.red.shade600 : Colors.green.shade700,
+        color: _ehPerda
+            ? context.estados.vencido.conteudo
+            : context.estados.positivo.conteudo,
         size: 40,
       ),
       title: Text(_ehPerda ? 'Registrar perda' : 'Registrar venda'),
@@ -99,7 +102,8 @@ class _DialogoBaixaState extends State<_DialogoBaixa> {
             const SizedBox(height: 4),
             Text(
               'Em estoque: ${quantidadeComUnidade(_saldo, unidade)}',
-              style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+              style: context.textos.bodySmall
+                  ?.copyWith(color: context.cores.onSurfaceVariant),
             ),
             const SizedBox(height: 16),
             SegmentedButton<bool>(
@@ -149,12 +153,13 @@ class _DialogoBaixaState extends State<_DialogoBaixa> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.red.shade50,
+                  color: context.estados.vencido.fundo,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   'O valor vai entrar como prejuízo no painel.',
-                  style: TextStyle(fontSize: 12, color: Colors.red.shade900),
+                  style: context.textos.bodySmall
+                      ?.copyWith(color: context.estados.vencido.conteudo),
                 ),
               ),
             ],
@@ -168,7 +173,10 @@ class _DialogoBaixaState extends State<_DialogoBaixa> {
         ),
         FilledButton(
           style: _ehPerda
-              ? FilledButton.styleFrom(backgroundColor: Colors.red.shade700)
+              ? FilledButton.styleFrom(
+                  backgroundColor: context.cores.error,
+                  foregroundColor: context.cores.onError,
+                )
               : null,
           onPressed: _confirmar,
           child: const Text('Confirmar'),
@@ -209,7 +217,8 @@ Future<double?> perguntarContagem(
             Text(
               'O sistema diz: '
               '${quantidadeComUnidade(lote.quantidadeAtual, lote.unidadeMedida)}',
-              style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+              style: context.textos.bodySmall
+                  ?.copyWith(color: context.cores.onSurfaceVariant),
             ),
             const SizedBox(height: 16),
             TextFormField(
@@ -233,7 +242,8 @@ Future<double?> perguntarContagem(
             const SizedBox(height: 12),
             Text(
               'A diferença fica registrada como ajuste, não como venda.',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              style: context.textos.bodySmall
+                  ?.copyWith(color: context.cores.onSurfaceVariant),
             ),
           ],
         ),

@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+// Esta é a única tela com cores fixas de propósito: o que está atrás
+// é a imagem da câmera, não uma superfície do tema. Branco sobre preto
+// é o que se lê em cima de vídeo, de dia ou de noite.
+
 /// Tela da câmera pra ler código de barras. Quando detecta um código,
 /// fecha e devolve a string lida pra tela anterior via Navigator.pop.
 ///

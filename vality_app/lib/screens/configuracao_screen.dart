@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../config/api_config.dart';
 import '../services/api_service.dart';
 import '../services/notificacao_service.dart';
+import '../theme/cores_estado.dart';
 
 /// Endereço do servidor, token de acesso e quem está operando.
 ///
@@ -125,11 +126,12 @@ class _ConfiguracaoScreenState extends State<ConfiguracaoScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _titulo(context, 'Endereço do servidor'),
-            const Text(
+            Text(
               'É o IP do computador onde o sistema está rodando. '
               'Para descobrir, rode "ipconfig" nesse PC e veja o '
               'Endereço IPv4.',
-              style: TextStyle(fontSize: 13, color: Colors.grey),
+              style: context.textos.bodySmall
+                  ?.copyWith(color: context.cores.onSurfaceVariant),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -145,11 +147,12 @@ class _ConfiguracaoScreenState extends State<ConfiguracaoScreen> {
             ),
             const SizedBox(height: 28),
             _titulo(context, 'Token de acesso'),
-            const Text(
+            Text(
               'O servidor fica aberto no Wi-Fi da loja pra o celular '
               'alcançar o PC. O token impede que qualquer outro aparelho '
               'na mesma rede mexa no estoque.',
-              style: TextStyle(fontSize: 13, color: Colors.grey),
+              style: context.textos.bodySmall
+                  ?.copyWith(color: context.cores.onSurfaceVariant),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -175,9 +178,10 @@ class _ConfiguracaoScreenState extends State<ConfiguracaoScreen> {
             ),
             const SizedBox(height: 28),
             _titulo(context, 'Quem está usando'),
-            const Text(
+            Text(
               'Vai junto em toda baixa, pro histórico dizer quem fez.',
-              style: TextStyle(fontSize: 13, color: Colors.grey),
+              style: context.textos.bodySmall
+                  ?.copyWith(color: context.cores.onSurfaceVariant),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -220,11 +224,14 @@ class _ConfiguracaoScreenState extends State<ConfiguracaoScreen> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: _sucesso ? Colors.green.shade50 : Colors.red.shade50,
+                  color: _sucesso
+                      ? context.estados.positivo.fundo
+                      : context.estados.vencido.fundo,
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
-                    color:
-                        _sucesso ? Colors.green.shade200 : Colors.red.shade200,
+                    color: _sucesso
+                        ? context.estados.positivo.borda
+                        : context.estados.vencido.borda,
                   ),
                 ),
                 child: Row(
@@ -233,8 +240,8 @@ class _ConfiguracaoScreenState extends State<ConfiguracaoScreen> {
                     Icon(
                       _sucesso ? Icons.check_circle : Icons.error_outline,
                       color: _sucesso
-                          ? Colors.green.shade700
-                          : Colors.red.shade700,
+                          ? context.estados.positivo.conteudo
+                          : context.estados.vencido.conteudo,
                     ),
                     const SizedBox(width: 12),
                     Expanded(child: Text(_resultado!)),
@@ -276,7 +283,8 @@ class _ConfiguracaoScreenState extends State<ConfiguracaoScreen> {
               'Os avisos ficam agendados no próprio Android, com o texto '
               'já pronto. Por isso funcionam mesmo com o app fechado e '
               'sem depender de internet na hora.',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              style: context.textos.bodySmall
+                  ?.copyWith(color: context.cores.onSurfaceVariant),
             ),
           ],
         ),

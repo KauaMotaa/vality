@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../models/nota_entrada.dart';
 import '../services/api_service.dart';
 import '../services/notificacao_service.dart';
+import '../theme/cores_estado.dart';
 import '../utils/formato.dart';
+import '../widgets/etiqueta.dart';
 import '../widgets/estado_vazio.dart';
 
 /// Conferência da nota: preencher a validade de cada item.
@@ -64,7 +66,8 @@ class _ConferirNotaScreenState extends State<ConferirNotaScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(texto),
-        backgroundColor: erro ? Colors.red.shade700 : null,
+        backgroundColor: erro ? context.cores.errorContainer : null,
+        showCloseIcon: erro,
       ),
     );
   }
@@ -111,7 +114,8 @@ class _ConferirNotaScreenState extends State<ConferirNotaScreen> {
             const SizedBox(height: 4),
             Text(
               'Custo na nota: ${moeda(item.valorUnitario)}',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+              style: context.textos.bodySmall
+                  ?.copyWith(color: context.cores.onSurfaceVariant),
             ),
             const SizedBox(height: 16),
             TextField(
@@ -195,7 +199,8 @@ class _ConferirNotaScreenState extends State<ConferirNotaScreen> {
               Text(
                 '$pendentes item(ns) ainda sem validade ficam de fora — '
                 'a nota continua aberta pra você terminar depois.',
-                style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+                style: context.textos.bodySmall
+                    ?.copyWith(color: context.cores.onSurfaceVariant),
               ),
             ],
           ],
@@ -307,10 +312,14 @@ class _ConferirNotaScreenState extends State<ConferirNotaScreen> {
       margin: const EdgeInsets.all(12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: pendentes > 0 ? Colors.orange.shade50 : Colors.green.shade50,
+        color: pendentes > 0
+            ? context.estados.atencao.fundo
+            : context.estados.positivo.fundo,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: pendentes > 0 ? Colors.orange.shade200 : Colors.green.shade200,
+          color: pendentes > 0
+              ? context.estados.atencao.borda
+              : context.estados.positivo.borda,
         ),
       ),
       child: Column(
@@ -338,7 +347,8 @@ class _ConferirNotaScreenState extends State<ConferirNotaScreen> {
                   'Emitida em ${dataBr(nota.dataEmissao!)}',
                 if (nota.valorTotal != null) 'Total ${moeda(nota.valorTotal)}',
               ].join(' · '),
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+              style: context.textos.bodySmall
+                  ?.copyWith(color: context.cores.onSurfaceVariant),
             ),
           ],
         ],
@@ -347,13 +357,16 @@ class _ConferirNotaScreenState extends State<ConferirNotaScreen> {
   }
 
   Widget _cartaoItem(ItemNota item) {
+    // Quatro estados possíveis do item, e a cor sai do tema em todos:
+    // lançado, ignorado, pronto pra lançar, e faltando validade — que é
+    // o único que pede ação de quem está conferindo.
     final cor = item.lancado
-        ? Colors.green
+        ? context.estados.positivo
         : item.ignorado
-            ? Colors.grey
+            ? context.estados.neutro
             : item.dataValidade != null
-                ? Colors.blue
-                : Colors.orange;
+                ? context.cores.destaque
+                : context.estados.atencao;
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
@@ -378,29 +391,24 @@ class _ConferirNotaScreenState extends State<ConferirNotaScreen> {
                         children: [
                           Text(
                             item.nomeExibido,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
-                            ),
+                            style: context.textos.titleSmall,
                           ),
                           const SizedBox(height: 3),
                           Text(
                             '${item.quantidadeFormatada} · '
                             '${moeda(item.valorUnitario)} un · '
                             'total ${moeda(item.valorTotal)}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.grey.shade700,
+                            style: context.textos.bodySmall?.copyWith(
+                              color: context.cores.onSurfaceVariant,
                             ),
                           ),
                           if (item.codigoBarras != null) ...[
                             const SizedBox(height: 2),
                             Text(
                               item.codigoBarras!,
-                              style: TextStyle(
-                                fontSize: 11,
+                              style: context.textos.labelSmall?.copyWith(
                                 fontFamily: 'monospace',
-                                color: Colors.grey.shade600,
+                                color: context.cores.onSurfaceVariant,
                               ),
                             ),
                           ],
@@ -433,25 +441,41 @@ class _ConferirNotaScreenState extends State<ConferirNotaScreen> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     if (item.lancado)
-                      _chip('Lançado no estoque', cor, Icons.check_circle)
+                      Etiqueta(
+                        texto: 'Lançado no estoque',
+                        icone: Icons.check_circle,
+                        estado: cor,
+                      )
                     else if (item.ignorado)
-                      _chip('Ignorado', cor, Icons.remove_circle)
+                      Etiqueta(
+                        texto: 'Ignorado',
+                        icone: Icons.remove_circle,
+                        estado: cor,
+                      )
                     else if (item.dataValidade != null)
-                      _chip(
-                        'Vence ${dataBr(item.dataValidade!)}',
-                        cor,
-                        Icons.event_available,
+                      Etiqueta(
+                        texto: 'Vence ${dataBr(item.dataValidade!)}',
+                        icone: Icons.event_available,
+                        estado: cor,
                       )
                     else
-                      _chip(
-                        'Toque pra pôr a validade',
-                        cor,
-                        Icons.event_busy,
+                      Etiqueta(
+                        texto: 'Toque pra pôr a validade',
+                        icone: Icons.event_busy,
+                        estado: cor,
                       ),
                     if (item.reconhecido)
-                      _chip('No catálogo', Colors.teal, Icons.link)
+                      Etiqueta(
+                        texto: 'No catálogo',
+                        icone: Icons.link,
+                        estado: context.cores.destaque,
+                      )
                     else if (!item.lancado)
-                      _chip('Produto novo', Colors.purple, Icons.fiber_new),
+                      Etiqueta(
+                        texto: 'Produto novo',
+                        icone: Icons.fiber_new,
+                        estado: context.cores.alternativo,
+                      ),
                     if (!item.lancado && !item.ignorado)
                       ActionChip(
                         avatar: const Icon(Icons.sell_outlined, size: 15),
@@ -470,25 +494,6 @@ class _ConferirNotaScreenState extends State<ConferirNotaScreen> {
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _chip(String texto, MaterialColor cor, IconData icone) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-      decoration: BoxDecoration(
-        color: cor.shade50,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: cor.shade200),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icone, size: 13, color: cor.shade700),
-          const SizedBox(width: 4),
-          Text(texto, style: TextStyle(fontSize: 11, color: cor.shade900)),
-        ],
       ),
     );
   }
