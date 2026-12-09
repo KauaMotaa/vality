@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/produto.dart';
 import '../services/api_service.dart';
+import '../theme/cores_estado.dart';
 import '../utils/formato.dart';
 import '../widgets/estado_vazio.dart';
 import 'detalhe_produto_screen.dart';
@@ -78,7 +79,8 @@ class ProdutosScreenState extends State<ProdutosScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(texto),
-        backgroundColor: erro ? Colors.red.shade700 : null,
+        backgroundColor: erro ? context.cores.errorContainer : null,
+        showCloseIcon: erro,
       ),
     );
   }
@@ -249,7 +251,10 @@ class ProdutosScreenState extends State<ProdutosScreen> {
             child: const Text('Cancelar'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(
+              backgroundColor: ctx.cores.error,
+              foregroundColor: ctx.cores.onError,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Excluir'),
           ),

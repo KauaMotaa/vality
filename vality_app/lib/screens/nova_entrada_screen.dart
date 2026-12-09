@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/produto.dart';
 import '../services/api_service.dart';
 import '../services/notificacao_service.dart';
+import '../theme/cores_estado.dart';
 import '../utils/formato.dart';
 import 'scanner_screen.dart';
 
@@ -189,7 +190,11 @@ class _NovaEntradaScreenState extends State<NovaEntradaScreen> {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        icon: Icon(Icons.check_circle, color: Colors.green.shade600, size: 48),
+        icon: Icon(
+          Icons.check_circle,
+          color: ctx.estados.positivo.conteudo,
+          size: 48,
+        ),
         title: const Text('Entrada registrada!'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -425,7 +430,8 @@ class _NovaEntradaScreenState extends State<NovaEntradaScreen> {
               // "deixei de ganhar R$ 70".
               'Os dois preços são opcionais, mas sem eles o painel não '
               'consegue dizer quanto dinheiro o vencimento levou.',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+              style: context.textos.bodySmall
+                  ?.copyWith(color: context.cores.onSurfaceVariant),
             ),
             const SizedBox(height: 24),
             FilledButton.icon(

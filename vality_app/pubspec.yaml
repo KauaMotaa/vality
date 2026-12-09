@@ -4,7 +4,7 @@ publish_to: 'none'
 # O número depois do "+" é o versionCode que o Android compara. Ele
 # PRECISA subir a cada APK novo: se for igual ou menor que o instalado,
 # o aparelho recusa a instalação sem dizer o motivo de verdade.
-version: 2.0.0+2
+version: 2.1.0+3
 
 environment:
   sdk: ^3.5.0

@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'config/api_config.dart';
 import 'screens/home_screen.dart';
 import 'services/notificacao_service.dart';
+import 'theme/tema.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -39,10 +40,14 @@ class ValityApp extends StatelessWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
 
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
-        useMaterial3: true,
-      ),
+      // O modo escuro não é o claro invertido: tem os seus próprios
+      // tons, escolhidos pra ter contraste sobre fundo escuro. Segue o
+      // ajuste do sistema, porque quem confere estoque de madrugada no
+      // depósito já deixou o celular no escuro.
+      theme: Tema.claro(),
+      darkTheme: Tema.escuro(),
+      themeMode: ThemeMode.system,
+
       home: const HomeScreen(),
     );
   }

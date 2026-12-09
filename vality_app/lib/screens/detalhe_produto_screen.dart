@@ -4,6 +4,7 @@ import '../models/lote.dart';
 import '../models/produto.dart';
 import '../services/api_service.dart';
 import '../services/notificacao_service.dart';
+import '../theme/cores_estado.dart';
 import '../utils/formato.dart';
 import '../widgets/dialogo_baixa.dart';
 import '../widgets/estado_vazio.dart';
@@ -64,7 +65,8 @@ class _DetalheProdutoScreenState extends State<DetalheProdutoScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(texto),
-        backgroundColor: erro ? Colors.red.shade700 : null,
+        backgroundColor: erro ? context.cores.errorContainer : null,
+        showCloseIcon: erro,
       ),
     );
   }
@@ -285,7 +287,8 @@ class _DetalheProdutoScreenState extends State<DetalheProdutoScreen> {
             ),
             Text(
               'Validade ${dataBr(lote.dataValidade)}',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+              style: context.textos.bodySmall
+                  ?.copyWith(color: context.cores.onSurfaceVariant),
             ),
             const SizedBox(height: 12),
             if (movs.isEmpty)
@@ -345,7 +348,10 @@ class _DetalheProdutoScreenState extends State<DetalheProdutoScreen> {
             child: const Text('Cancelar'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(
+              backgroundColor: ctx.cores.error,
+              foregroundColor: ctx.cores.onError,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Excluir'),
           ),
@@ -424,29 +430,35 @@ class _DetalheProdutoScreenState extends State<DetalheProdutoScreen> {
       margin: const EdgeInsets.all(12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.teal.shade50,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.teal.shade200),
+        color: context.cores.primaryContainer,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: context.cores.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             '${quantidadeComUnidade(total, _unidade)} em estoque',
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            style: context.textos.titleMedium?.copyWith(
+              color: context.cores.onPrimaryContainer,
+            ),
           ),
           if (custo > 0) ...[
             const SizedBox(height: 2),
             Text(
               '${moeda(custo)} de custo em ${_comEstoque.length} lote(s)',
-              style: const TextStyle(fontSize: 12),
+              style: context.textos.bodySmall?.copyWith(
+                color: context.cores.onPrimaryContainer,
+              ),
             ),
           ],
           if (_comEstoque.length > 1) ...[
             const SizedBox(height: 12),
             Text(
               'Baixa automática pelo lote que vence antes:',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade800),
+              style: context.textos.bodySmall?.copyWith(
+                color: context.cores.onPrimaryContainer,
+              ),
             ),
             const SizedBox(height: 6),
             Row(
@@ -465,7 +477,7 @@ class _DetalheProdutoScreenState extends State<DetalheProdutoScreen> {
                     icon: const Icon(Icons.delete_outline, size: 16),
                     label: const Text('Perdi'),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.red.shade700,
+                      foregroundColor: context.cores.error,
                     ),
                   ),
                 ),
@@ -487,13 +499,9 @@ class _DetalheProdutoScreenState extends State<DetalheProdutoScreen> {
 
   Widget _cartaoLote(Lote lote, {required bool ativo}) {
     final dias = lote.diasParaVencer;
-    final cor = !ativo
-        ? Colors.grey
-        : dias < 0
-            ? Colors.red
-            : dias <= 7
-                ? Colors.deepOrange
-                : Colors.green;
+    // Mesma régua da aba Vencendo — vem do tema, não daqui.
+    final estado =
+        ativo ? context.estados.paraDias(dias) : context.estados.neutro;
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -510,9 +518,8 @@ class _DetalheProdutoScreenState extends State<DetalheProdutoScreen> {
                     children: [
                       Text(
                         'Vence ${dataBr(lote.dataValidade)}',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: ativo ? cor : Colors.grey,
+                        style: context.textos.titleSmall?.copyWith(
+                          color: estado.conteudo,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -521,10 +528,8 @@ class _DetalheProdutoScreenState extends State<DetalheProdutoScreen> {
                             ? '${situacaoValidade(dias)} · '
                                 '${quantidadeComUnidade(lote.quantidadeAtual, _unidade)}'
                             : 'Zerado',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey.shade700,
-                        ),
+                        style: context.textos.bodySmall
+                            ?.copyWith(color: context.cores.onSurfaceVariant),
                       ),
                       if (lote.precoCusto != null ||
                           lote.precoVenda != null) ...[
@@ -536,10 +541,8 @@ class _DetalheProdutoScreenState extends State<DetalheProdutoScreen> {
                             if (lote.precoVenda != null)
                               'venda ${moeda(lote.precoVenda)}',
                           ].join(' · '),
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.grey.shade600,
-                          ),
+                          style: context.textos.labelSmall
+                              ?.copyWith(color: context.cores.onSurfaceVariant),
                         ),
                       ],
                       if (lote.fornecedor != null &&
@@ -549,10 +552,8 @@ class _DetalheProdutoScreenState extends State<DetalheProdutoScreen> {
                           lote.fornecedor!,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.grey.shade600,
-                          ),
+                          style: context.textos.labelSmall
+                              ?.copyWith(color: context.cores.onSurfaceVariant),
                         ),
                       ],
                     ],
@@ -634,7 +635,7 @@ class _DetalheProdutoScreenState extends State<DetalheProdutoScreen> {
                     icon: const Icon(Icons.delete_outline, size: 18),
                     label: const Text('Perdi'),
                     style: TextButton.styleFrom(
-                      foregroundColor: Colors.red.shade700,
+                      foregroundColor: context.cores.error,
                     ),
                   ),
                   const SizedBox(width: 4),

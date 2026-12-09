@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../config/api_config.dart';
 import '../models/nota_entrada.dart';
 import '../services/api_service.dart';
+import '../theme/cores_estado.dart';
 import '../utils/formato.dart';
+import '../widgets/etiqueta.dart';
 import '../widgets/estado_vazio.dart';
 import 'conferir_nota_screen.dart';
 
@@ -93,7 +95,10 @@ class NotasScreenState extends State<NotasScreen> {
             child: const Text('Cancelar'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(
+              backgroundColor: ctx.cores.error,
+              foregroundColor: ctx.cores.onError,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Descartar'),
           ),
@@ -108,7 +113,11 @@ class NotasScreenState extends State<NotasScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$e'), backgroundColor: Colors.red.shade700),
+        SnackBar(
+          content: Text('$e'),
+          backgroundColor: context.cores.errorContainer,
+          showCloseIcon: true,
+        ),
       );
     }
   }
@@ -247,28 +256,21 @@ class NotasScreenState extends State<NotasScreen> {
                         ? Icons.check_circle
                         : Icons.pending_actions,
                     color: nota.confirmada
-                        ? Colors.green.shade600
-                        : Colors.orange.shade700,
+                        ? context.estados.positivo.conteudo
+                        : context.estados.atencao.conteudo,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          nota.titulo,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                          ),
-                        ),
+                        Text(nota.titulo, style: context.textos.titleSmall),
                         Text(
                           nota.subtitulo,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.grey.shade700,
+                          style: context.textos.bodySmall?.copyWith(
+                            color: context.cores.onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -287,63 +289,42 @@ class NotasScreenState extends State<NotasScreen> {
                 spacing: 6,
                 runSpacing: 6,
                 children: [
+                  // Só o que é estado ganha cor. Data e valor são
+                  // informação, e ficam neutros — assim as duas
+                  // etiquetas coloridas saltam de verdade.
                   if (pendentes > 0)
-                    _etiqueta(
-                      '$pendentes sem validade',
-                      Colors.orange,
-                      Icons.event_busy,
+                    Etiqueta(
+                      texto: '$pendentes sem validade',
+                      icone: Icons.event_busy,
+                      estado: context.estados.atencao,
                     ),
                   if (prontos > 0)
-                    _etiqueta(
-                      '$prontos pronto(s)',
-                      Colors.blue,
-                      Icons.task_alt,
+                    Etiqueta(
+                      texto: '$prontos pronto(s)',
+                      icone: Icons.task_alt,
+                      estado: context.cores.destaque,
                     ),
                   if (lancados > 0)
-                    _etiqueta(
-                      '$lancados lançado(s)',
-                      Colors.green,
-                      Icons.inventory_2_outlined,
+                    Etiqueta(
+                      texto: '$lancados lançado(s)',
+                      icone: Icons.inventory_2_outlined,
+                      estado: context.estados.positivo,
                     ),
                   if (nota.dataEmissao != null)
-                    _etiqueta(
-                      dataBr(nota.dataEmissao!),
-                      Colors.grey,
-                      Icons.calendar_today,
+                    Etiqueta(
+                      texto: dataBr(nota.dataEmissao!),
+                      icone: Icons.calendar_today,
                     ),
                   if (nota.valorTotal != null)
-                    _etiqueta(
-                      moeda(nota.valorTotal),
-                      Colors.teal,
-                      Icons.attach_money,
+                    Etiqueta(
+                      texto: moeda(nota.valorTotal),
+                      icone: Icons.attach_money,
                     ),
                 ],
               ),
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _etiqueta(String texto, MaterialColor cor, IconData icone) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: cor.shade50,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: cor.shade200),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icone, size: 13, color: cor.shade700),
-          const SizedBox(width: 4),
-          Text(
-            texto,
-            style: TextStyle(fontSize: 11, color: cor.shade900),
-          ),
-        ],
       ),
     );
   }

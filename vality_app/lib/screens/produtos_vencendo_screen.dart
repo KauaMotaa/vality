@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/lote.dart';
 import '../services/api_service.dart';
 import '../services/notificacao_service.dart';
+import '../theme/cores_estado.dart';
 import '../utils/formato.dart';
 import '../widgets/dialogo_baixa.dart';
 import '../widgets/estado_vazio.dart';
@@ -74,7 +75,10 @@ class ProdutosVencendoScreenState extends State<ProdutosVencendoScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(texto),
-        backgroundColor: erro ? Colors.red.shade700 : null,
+        backgroundColor: erro ? context.cores.errorContainer : null,
+        // O par fundo/texto vem junto do tema: no escuro, texto branco
+        // sobre vermelho claro seria ilegível.
+        showCloseIcon: erro,
       ),
     );
   }
@@ -200,7 +204,10 @@ class ProdutosVencendoScreenState extends State<ProdutosVencendoScreen> {
             child: const Text('Cancelar'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(
+              backgroundColor: ctx.cores.error,
+              foregroundColor: ctx.cores.onError,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Excluir'),
           ),
@@ -302,17 +309,19 @@ class ProdutosVencendoScreenState extends State<ProdutosVencendoScreen> {
   }
 
   Widget _resumo(double custo, double margem) {
+    final estado = context.estados.atencao;
+
     return Container(
       margin: const EdgeInsets.all(12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.orange.shade50,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.orange.shade200),
+        color: estado.fundo,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: estado.borda),
       ),
       child: Row(
         children: [
-          Icon(Icons.warning_amber_rounded, color: Colors.orange.shade800),
+          Icon(Icons.warning_amber_rounded, color: estado.conteudo),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -320,13 +329,17 @@ class ProdutosVencendoScreenState extends State<ProdutosVencendoScreen> {
               children: [
                 Text(
                   '${_lotes.length} lote(s) precisam de atenção',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+                  style: context.textos.titleSmall?.copyWith(
+                    color: estado.conteudo,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   '${moeda(custo)} de custo · ${moeda(margem)} de margem '
                   'em jogo',
-                  style: const TextStyle(fontSize: 12),
+                  style: context.textos.bodySmall?.copyWith(
+                    color: estado.conteudo,
+                  ),
                 ),
               ],
             ),
@@ -338,11 +351,10 @@ class ProdutosVencendoScreenState extends State<ProdutosVencendoScreen> {
 
   Widget _cartao(Lote lote) {
     final dias = lote.diasParaVencer;
-    final cor = dias < 0
-        ? Colors.red
-        : dias <= 3
-            ? Colors.deepOrange
-            : Colors.amber.shade800;
+    // A régua de urgência é uma só, no tema. Esta tela usava `<= 3`
+    // enquanto a de detalhe usava `<= 7`: o mesmo lote mudava de cor
+    // dependendo de onde você olhava.
+    final estado = context.estados.paraDias(dias, janelaDias: _janelaDias);
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
@@ -354,11 +366,14 @@ class ProdutosVencendoScreenState extends State<ProdutosVencendoScreen> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Tarja de cor + ícone + texto: três sinais pro mesmo
+                // estado, porque cor sozinha não serve pra quem não
+                // distingue vermelho de laranja.
                 Container(
                   width: 6,
-                  height: 42,
+                  height: 46,
                   decoration: BoxDecoration(
-                    color: cor,
+                    color: estado.conteudo,
                     borderRadius: BorderRadius.circular(3),
                   ),
                 ),
@@ -369,28 +384,34 @@ class ProdutosVencendoScreenState extends State<ProdutosVencendoScreen> {
                     children: [
                       Text(
                         lote.nomeOuPlaceholder,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                        ),
+                        style: context.textos.titleSmall,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${situacaoValidade(dias)} · '
-                        '${dataBr(lote.dataValidade)}',
-                        style: TextStyle(
-                          color: cor,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                        ),
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          Icon(
+                            CoresDeEstado.iconeParaDias(dias),
+                            size: 15,
+                            color: estado.conteudo,
+                          ),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              '${situacaoValidade(dias)} · '
+                              '${dataBr(lote.dataValidade)}',
+                              style: context.textos.labelLarge?.copyWith(
+                                color: estado.conteudo,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 2),
                       Text(
                         '${lote.quantidadeFormatada}'
                         '${lote.precoCusto != null ? ' · ${moeda(lote.valorCusto)} de custo' : ''}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey.shade700,
+                        style: context.textos.bodySmall?.copyWith(
+                          color: context.cores.onSurfaceVariant,
                         ),
                       ),
                     ],
@@ -438,7 +459,7 @@ class ProdutosVencendoScreenState extends State<ProdutosVencendoScreen> {
                   icon: const Icon(Icons.delete_outline, size: 18),
                   label: const Text('Perdi'),
                   style: TextButton.styleFrom(
-                    foregroundColor: Colors.red.shade700,
+                    foregroundColor: context.cores.error,
                   ),
                 ),
                 const SizedBox(width: 4),

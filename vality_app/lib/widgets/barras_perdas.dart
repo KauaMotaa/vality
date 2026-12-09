@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/lote.dart';
+import '../theme/cores_estado.dart';
 import '../utils/formato.dart';
 
 /// Histórico de perdas por mês.
@@ -36,8 +37,9 @@ class BarrasPerdas extends StatelessWidget {
 
     // Série única: uma cor só, aplicada igual em todas as barras. O
     // vermelho aqui é o estado ("perda"), não identidade de série — e
-    // vem sempre acompanhado de texto, nunca sozinho.
-    const corBarra = Color(0xFFC62828);
+    // vem sempre acompanhado de texto, nunca sozinho. Vem do tema
+    // porque no escuro o vermelho fechado some contra o fundo.
+    final corBarra = context.estados.vencido.conteudo;
 
     return Card(
       child: Padding(

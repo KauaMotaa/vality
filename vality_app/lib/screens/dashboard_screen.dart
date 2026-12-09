@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/lote.dart';
 import '../models/produto.dart';
 import '../services/api_service.dart';
+import '../theme/cores_estado.dart';
 import '../utils/formato.dart';
 import '../widgets/barras_perdas.dart';
 import '../widgets/estado_vazio.dart';
@@ -108,7 +109,7 @@ class DashboardScreenState extends State<DashboardScreen> {
             titulo: 'Já vencido no estoque',
             valor: moeda(r.valorVencido),
             legenda: '${r.qtdLotesVencidos} lote(s) — prejuízo a registrar',
-            cor: Colors.red,
+            estado: context.estados.vencido,
             icone: Icons.money_off,
           ),
           const SizedBox(height: 12),
@@ -116,7 +117,11 @@ class DashboardScreenState extends State<DashboardScreen> {
             titulo: 'Total investido em estoque',
             valor: moeda(r.valorEmEstoque),
             legenda: 'Valor de custo da mercadoria em estoque',
-            cor: Colors.teal,
+            estado: ParDeCor(
+              fundo: context.cores.primaryContainer,
+              conteudo: context.cores.onPrimaryContainer,
+              borda: context.cores.outlineVariant,
+            ),
             icone: Icons.inventory_2,
           ),
 
@@ -147,14 +152,13 @@ class DashboardScreenState extends State<DashboardScreen> {
   /// saiu do bolso, a margem é o que deixa de entrar — e é sempre maior.
   /// O sistema só sabia calcular o primeiro, que subestima o problema.
   Widget _destaque(ResumoPainel r) {
-    final cores = Theme.of(context).colorScheme;
+    final estado = context.estados.atencao;
 
     return Card(
-      elevation: 0,
-      color: Colors.orange.shade50,
+      color: estado.fundo,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.orange.shade200),
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: estado.borda),
       ),
       child: Padding(
         padding: const EdgeInsets.all(18),
@@ -163,15 +167,13 @@ class DashboardScreenState extends State<DashboardScreen> {
           children: [
             Row(
               children: [
-                Icon(
-                  Icons.warning_amber_rounded,
-                  color: Colors.orange.shade800,
-                ),
+                Icon(Icons.warning_amber_rounded, color: estado.conteudo),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     'Em risco nos próximos ${r.janelaDias} dias',
-                    style: Theme.of(context).textTheme.titleSmall,
+                    style: context.textos.titleSmall
+                        ?.copyWith(color: estado.conteudo),
                   ),
                 ),
               ],
@@ -179,19 +181,19 @@ class DashboardScreenState extends State<DashboardScreen> {
             const SizedBox(height: 14),
             Text(
               moeda(r.margemEmRisco),
-              style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: Colors.orange.shade900,
-                  ),
+              style: context.textos.displaySmall?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: estado.conteudo,
+              ),
             ),
             Text(
               'de margem que se perde se nada for feito',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: cores.onSurfaceVariant,
-                  ),
+              style: context.textos.bodyMedium?.copyWith(
+                color: estado.conteudo,
+              ),
             ),
             const SizedBox(height: 14),
-            const Divider(height: 1),
+            Divider(height: 1, color: estado.borda),
             const SizedBox(height: 12),
             Row(
               children: [
@@ -209,21 +211,20 @@ class DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _mini(String rotulo, String valor) {
-    final cores = Theme.of(context).colorScheme;
+    final estado = context.estados.atencao;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           rotulo,
-          style: Theme.of(context)
-              .textTheme
-              .bodySmall
-              ?.copyWith(color: cores.onSurfaceVariant),
+          style: context.textos.bodySmall?.copyWith(
+            color: estado.conteudo.withValues(alpha: 0.8),
+          ),
         ),
         const SizedBox(height: 2),
         Text(
           valor,
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+          style: context.textos.titleSmall?.copyWith(color: estado.conteudo),
         ),
       ],
     );
@@ -242,13 +243,17 @@ class DashboardScreenState extends State<DashboardScreen> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.grey.shade100,
-        borderRadius: BorderRadius.circular(8),
+        color: context.cores.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.info_outline, size: 18, color: Colors.grey.shade700),
+          Icon(
+            Icons.info_outline,
+            size: 18,
+            color: context.cores.onSurfaceVariant,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -256,7 +261,9 @@ class DashboardScreenState extends State<DashboardScreen> {
               // total parcial como se fosse completo.
               '${partes.join('. ')}. Cadastre os preços na entrada pra '
               'deixar os números completos.',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade800),
+              style: context.textos.bodySmall?.copyWith(
+                color: context.cores.onSurfaceVariant,
+              ),
             ),
           ),
         ],
@@ -273,13 +280,15 @@ class DashboardScreenState extends State<DashboardScreen> {
           children: [
             Text(
               'Abaixo do estoque mínimo',
-              style: Theme.of(context).textTheme.titleSmall,
+              style: context.textos.titleSmall,
             ),
             const SizedBox(height: 2),
             Text(
               'Produto que acabou é venda perdida, do mesmo jeito que '
               'produto vencido é dinheiro no lixo.',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              style: context.textos.bodySmall?.copyWith(
+                color: context.cores.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 12),
             ..._ruptura.map(
@@ -288,7 +297,9 @@ class DashboardScreenState extends State<DashboardScreen> {
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(
                   p.acabou ? Icons.error : Icons.trending_down,
-                  color: p.acabou ? Colors.red.shade700 : Colors.amber.shade800,
+                  color: p.acabou
+                      ? context.estados.vencido.conteudo
+                      : context.estados.atencao.conteudo,
                 ),
                 title: Text(p.produtoNome),
                 subtitle: Text(
@@ -310,19 +321,22 @@ class DashboardScreenState extends State<DashboardScreen> {
     required String titulo,
     required String valor,
     required String legenda,
-    required MaterialColor cor,
+    required ParDeCor estado,
     required IconData icone,
   }) {
     return Card(
-      elevation: 1,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(
           children: [
-            CircleAvatar(
-              radius: 24,
-              backgroundColor: cor.withValues(alpha: 0.12),
-              child: Icon(icone, color: cor.shade700, size: 26),
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: estado.fundo,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icone, color: estado.conteudo, size: 24),
             ),
             const SizedBox(width: 16),
             Expanded(
@@ -331,19 +345,22 @@ class DashboardScreenState extends State<DashboardScreen> {
                 children: [
                   Text(
                     titulo,
-                    style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    valor,
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: cor.shade700,
+                    style: context.textos.bodySmall?.copyWith(
+                      color: context.cores.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text(legenda, style: const TextStyle(fontSize: 12)),
+                  // O número é o que a pessoa veio ver: ele leva a cor
+                  // do estado, e o resto do cartão fica em texto neutro.
+                  Text(
+                    valor,
+                    style: context.textos.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: estado.conteudo,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(legenda, style: context.textos.bodySmall),
                 ],
               ),
             ),
